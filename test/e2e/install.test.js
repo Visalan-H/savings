@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { launch, serve } from './browser.js';
 
 let server, browser, page;
@@ -63,6 +64,26 @@ test('service worker registers, takes control and caches the app shell', async (
   for (const p of ['/', '/app.css', '/src/app.js', '/src/core.js', '/src/store.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-512-maskable.png']) {
     assert.ok(state.urls.includes(p), `${p} not precached`);
   }
+});
+
+test('a changed file on the server reaches the page on the next load', async () => {
+  const file = new URL('../../app.css', import.meta.url);
+  const original = readFileSync(file);
+  const marker = `/* fresh-${Date.now()} */`;
+  const cached = () => page.run(async () => (await caches.match('/app.css')).text());
+  const waitFor = async test => { for (let i = 0; i < 50 && !test(await cached()); i++) await new Promise(r => setTimeout(r, 100)); };
+  try {
+    writeFileSync(file, `${original}\n${marker}`);
+    await page.reload();
+    await waitFor(css => css.includes(marker));
+    assert.ok((await cached()).includes(marker), 'background refresh never updated the cache');
+    await page.reload();
+    assert.ok((await page.run(async () => (await fetch('/app.css')).text())).includes(marker));
+  } finally {
+    writeFileSync(file, original);
+  }
+  await page.reload();
+  await waitFor(css => !css.includes(marker));
 });
 
 test('app still loads from the cache when the server is gone', async () => {

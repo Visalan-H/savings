@@ -2,7 +2,7 @@ import {
   activeBuckets, addBucket, addEntry, isReached, markBought, parseAmount, pickedBucket,
   quickAmounts, recentReasons, boughtBuckets, entriesNewestFirst, removeEntry, savedIn, updateEntry, backupDue, markBackedUp,
 } from './core.js';
-import { load, save, toBackup, readBackup } from './store.js';
+import { load, save, toBackup, readBackup, KEY } from './store.js';
 
 const JAR_COLOURS = [
   { fill: '#ef233c', text: '#ffffff' },
@@ -199,11 +199,11 @@ function backupSheet(problem = false) {
   form.querySelector('#b-save').onclick = () => {
     const now = Date.now();
     const next = markBackedUp(ledger, now);
-    if (!commit(next)) return;
     download(`savings-backup-${dayStamp(now)}.json`, toBackup(next));
+    if (!commit(next)) return;
     sheet.close();
     render();
-    toast('Backup saved');
+    toast('Backup file downloaded');
   };
   const input = form.querySelector('#restore-file');
   form.querySelector('#b-restore').onclick = () => input.click();
@@ -310,6 +310,12 @@ app.addEventListener('input', ev => {
 
 app.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && (ev.target.id === 'amount' || ev.target.id === 'note')) { ev.preventDefault(); drop(); }
+});
+
+window.addEventListener('storage', ev => {
+  if (ev.key !== KEY) return;
+  ledger = load(localStorage).ledger;
+  render();
 });
 
 render();
