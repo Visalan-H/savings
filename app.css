@@ -65,6 +65,8 @@ h2 { font-size: 1rem; font-weight: 600 }
 .log small { display: block; color: var(--soft) }
 .log .amt { color: var(--accent-text); font-weight: 700; white-space: nowrap }
 .empty { color: var(--soft); margin: 0 }
+.more { margin-top: 12px }
+.sheet .log { max-height: 50dvh; overflow-y: auto }
 
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30;
   width: min(420px, calc(100% - 32px)); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; min-height: 52px;
