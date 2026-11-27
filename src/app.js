@@ -5,7 +5,7 @@ import {
 import { load, save, toBackup, readBackup, KEY } from './store.js';
 
 const JAR_COLOURS = [
-  { fill: '#ef233c', text: '#ffffff' },
+  { fill: '#ef233c', text: '#000000' },
   { fill: '#2b2d42', text: '#ffffff' },
   { fill: '#8d99ae', text: '#141414' },
   { fill: '#d90429', text: '#ffffff' },
@@ -82,6 +82,17 @@ function archiveHTML() {
 }
 
 function render() {
+  const left = app.querySelector('.shelf')?.scrollLeft;
+  const a = document.activeElement;
+  const held = app.contains(a) && a.dataset.act ? { act: a.dataset.act, id: a.dataset.id, amount: a.dataset.amount } : null;
+  draw();
+  const shelf = app.querySelector('.shelf');
+  if (shelf && left) shelf.scrollLeft = left;
+  const same = held && [...app.querySelectorAll('[data-act]')].find(e => e.dataset.act === held.act && e.dataset.id === held.id && e.dataset.amount === held.amount);
+  same?.focus({ preventScroll: true });
+}
+
+function draw() {
   const jars = activeBuckets(ledger);
   const b = picked();
   pickedId = b?.id ?? null;
@@ -132,9 +143,11 @@ function toast(message, undo) {
   toastEl.innerHTML = `<span>${esc(message)}</span>${undo ? '<button type="button" id="undo">Undo</button>' : ''}`;
   toastEl.hidden = false;
   if (undo) document.getElementById('undo').onclick = () => { toastEl.hidden = true; if (commit(undo)) render(); };
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.hidden = true; }, UNDO_MS);
+  armToast();
 }
+const armToast = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, UNDO_MS); };
+for (const ev of ['focusin', 'pointerenter']) toastEl.addEventListener(ev, () => clearTimeout(toastTimer));
+for (const ev of ['focusout', 'pointerleave']) toastEl.addEventListener(ev, () => { if (!toastEl.hidden) armToast(); });
 
 function drop() {
   const b = picked(), n = parseAmount(amount);
