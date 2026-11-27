@@ -1,4 +1,4 @@
-const VERSION = 'savings-v1';
+const VERSION = 'savings-v2';
 const FONTS = 'savings-fonts';
 const SHELL = [
   './',
@@ -34,14 +34,22 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
-async function networkFirst(request) {
+async function staleWhileRevalidate(event) {
+  const { request } = event;
   const cache = await caches.open(VERSION);
-  try {
-    const response = await fetch(request, { cache: 'no-cache' });
+  const hit = await cache.match(request);
+  const refresh = fetch(request, { cache: 'no-cache' }).then(response => {
     if (response.ok) cache.put(request, response.clone());
     return response;
+  });
+  if (hit) {
+    event.waitUntil(refresh.catch(() => {}));
+    return hit;
+  }
+  try {
+    return await refresh;
   } catch {
-    return (await cache.match(request)) ?? (request.mode === 'navigate' ? cache.match('./') : Response.error());
+    return request.mode === 'navigate' ? (await cache.match('./')) ?? Response.error() : Response.error();
   }
 }
 
@@ -50,7 +58,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(request));
+    event.respondWith(staleWhileRevalidate(event));
   } else if (FONT_HOSTS.includes(url.hostname)) {
     event.respondWith(cacheFirst(request, FONTS));
   }
