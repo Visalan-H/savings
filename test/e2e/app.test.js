@@ -98,8 +98,10 @@ test('a full jar can be marked bought, and undo puts it back', async () => {
   await addJar('Bike', '40000');
   await page.tapText('.jar-name', 'Goa trip');
   await dropCoin(500);
-  assert.equal(await toast(), 'Goa trip is full. Time to buy it.');
-  await page.tapText('button', 'Mark as bought');
+  assert.equal(await toast(), 'Goa trip: goal reached');
+  assert.equal(await page.text('.status strong'), 'Goa trip');
+  assert.equal(await page.text('.status .bought'), 'Bought');
+  await page.tap('.status .bought');
   assert.deepEqual(await shelf(), ['Bike']);
   assert.equal(await pickedJar(), 'Bike');
   await page.tap('#undo');
@@ -274,4 +276,52 @@ test('the reminder shows after 30 days, opens backup, and goes away after backin
   await page.tap('.nudge');
   await page.tapText('#sheet button', 'Backup');
   assert.equal(await page.text('.nudge'), null);
+});
+
+async function buyGoaTrip() {
+  await addJar('Goa trip', '300');
+  await dropCoin(200, 'Tea at home');
+  await dropCoin(100, 'Skipped lunch');
+  await page.tap('.status .bought');
+}
+
+test('a bought jar sits in the archive with its target, total and date', async () => {
+  await buyGoaTrip();
+  const [row] = await page.texts('.archive li');
+  assert.match(row, /^Goa trip Saved ₹300 of ₹300, bought \d{1,2} \w{3} \d{4}$/);
+});
+
+test('I can open a bought jar, edit one of its savings and see it change', async () => {
+  await buyGoaTrip();
+  await page.tap('[data-act="archive"]');
+  assert.match(await page.text('#sheet h2'), /Goa trip/);
+  assert.equal((await page.texts('#sheet .log li')).length, 2);
+  await page.tapText('#sheet .log button', 'Tea at home');
+  await page.type('#e-amt', '250');
+  await page.tapText('#sheet button', 'Save changes');
+  assert.match((await page.texts('.archive li'))[0], /Saved ₹350 of ₹300/);
+});
+
+test('with every jar bought I see the archive, savings and an add-jar button', async () => {
+  await buyGoaTrip();
+  assert.equal(await page.text('.first'), null);
+  assert.equal((await page.texts('[aria-label="Recent savings"] li')).length, 2);
+  await page.tap('[data-act="new"]');
+  assert.equal(await page.run(() => document.getElementById('sheet').open), true);
+  await page.reload();
+  assert.equal(await page.text('.first'), null);
+  assert.equal((await page.texts('.archive li')).length, 1);
+});
+
+test('Show all lists every saving newest first and opens each to edit', async () => {
+  await addJar('Bike', '40000');
+  for (let i = 1; i <= 10; i++) await dropCoin(i % 2 ? 50 : 100, `Drop ${i}`);
+  assert.equal((await page.texts('.log li')).length, 8);
+  await page.tapText('button', 'Show all');
+  const rows = await page.texts('#sheet .log li');
+  assert.equal(rows.length, 10);
+  assert.match(rows[0], /^Drop 10 /);
+  assert.match(rows[9], /^Drop 1 /);
+  await page.tapText('#sheet .log button', 'Drop 1Bike');
+  assert.equal(await page.run(() => document.getElementById('e-amt').value), '50');
 });
