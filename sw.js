@@ -38,8 +38,8 @@ async function staleWhileRevalidate(event) {
   const { request } = event;
   const cache = await caches.open(VERSION);
   const hit = await cache.match(request);
-  const refresh = fetch(request, { cache: 'no-cache' }).then(response => {
-    if (response.ok) cache.put(request, response.clone());
+  const refresh = fetch(request, { cache: 'no-cache' }).then(async response => {
+    if (response.ok) await cache.put(request, response.clone());
     return response;
   });
   if (hit) {
