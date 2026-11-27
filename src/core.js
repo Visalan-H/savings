@@ -96,4 +96,4 @@ export function backupDue(l, now) {
 
 export const markBackedUp = (l, now) => ({ ...l, settings: { ...l.settings, lastBackupAt: now } });
 
-export const recentReasons =(l, n) => mostUsed(byDate(l).map(e => e.note).filter(Boolean), n);
+export const recentReasons = (l, n) => mostUsed(byDate(l).map(e => e.note).filter(Boolean), n);

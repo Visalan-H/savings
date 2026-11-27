@@ -206,11 +206,12 @@ function confirmRestoreSheet({ ledger: incoming, buckets, entries }) {
     <p>This file has ${buckets} ${buckets === 1 ? 'jar' : 'jars'} and ${entries} ${entries === 1 ? 'saving' : 'savings'}. Replace everything on this phone?</p>
     <div class="acts"><button type="button" class="ghost" data-close>Cancel</button><button type="button" class="danger" id="b-replace">Replace</button></div>`);
   form.querySelector('#b-replace').onclick = () => {
+    const before = ledger;
     if (!commit(incoming)) return;
     pickedId = pickedBucket(ledger)?.id ?? null;
     sheet.close();
     render();
-    toast('Backup restored');
+    toast('Backup restored', before);
   };
 }
 
