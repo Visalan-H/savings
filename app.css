@@ -35,7 +35,7 @@ h2 { font-size: 1rem; font-weight: 600 }
 .liquid { position: absolute; inset: auto 0 0; height: 100%; background: var(--jc); transform-origin: bottom; transform: scaleY(var(--p));
   box-shadow: inset 6px 0 0 rgb(255 255 255 / .18) }
 .jar-amt { position: absolute; inset: auto 0 10px; text-align: center; font-weight: 700; font-size: .9rem; color: var(--jt) }
-.jar-amt.low { color: var(--ink) }
+.jar-amt.low { bottom: calc(20% + 6px); color: var(--ink) }
 .full .glass::after { content: "Full"; position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px;
   background: var(--bg); color: var(--ink); font-size: .7rem; font-weight: 700 }
 .jar-name { font-weight: 600; font-size: .9rem; max-width: 92px; text-align: center; overflow-wrap: break-word }
