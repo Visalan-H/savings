@@ -183,3 +183,95 @@ test('no script errors during a full session', async () => {
   await page.tapText('#sheet button', 'Cancel');
   assert.deepEqual(page.errors, []);
 });
+
+const DAY = 864e5;
+
+const captureDownload = () => page.run(() => {
+  window.__dl = null;
+  const make = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = blob => { window.__blob = blob; return make(blob); };
+  HTMLAnchorElement.prototype.click = function () { window.__dl = { name: this.download }; };
+});
+
+const downloaded = () => page.run(async () => ({ name: window.__dl?.name, text: window.__blob ? await window.__blob.text() : null }));
+
+const pickFile = (name, text) => page.run((n, t) => {
+  const input = document.querySelector('#restore-file');
+  const dt = new DataTransfer();
+  dt.items.add(new File([t], n, { type: 'application/json' }));
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}, name, text);
+
+const sheetText = () => page.run(() => document.getElementById('sheet').innerText.replace(/\s+/g, ' ').trim());
+const stored = () => page.run(() => localStorage.getItem('savings.v1'));
+
+async function backupFile() {
+  await captureDownload();
+  await page.tap('[data-act="backup-sheet"]');
+  await page.tapText('#sheet button', 'Backup');
+  return downloaded();
+}
+
+test('backup saves a dated file with everything and records the date', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(200, 'Tea');
+  const file = await backupFile();
+  const today = await page.run(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  assert.equal(file.name, `savings-backup-${today}.json`);
+  const data = JSON.parse(file.text);
+  assert.equal(data.buckets.length, 1);
+  assert.equal(data.entries.length, 1);
+  assert.equal(typeof JSON.parse(await stored()).settings.lastBackupAt, 'number');
+});
+
+test('restore after cleared storage brings the jar and saving back', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(200, 'Tea');
+  const file = await backupFile();
+  await page.run(() => localStorage.clear());
+  await page.reload();
+  await page.tap('[data-act="backup-sheet"]');
+  await pickFile('b.json', file.text);
+  assert.match(await sheetText(), /This file has 1 jar and 1 saving\. Replace everything on this phone\?/);
+  await page.tapText('#sheet button', 'Replace');
+  assert.deepEqual(await shelf(), ['Bike']);
+  assert.deepEqual(await log(), ['Tea Bike, Today +₹200']);
+});
+
+test('cancel on restore leaves my data alone', async () => {
+  await addJar('Bike', '40000');
+  const file = await backupFile();
+  await addJar('Phone', '25000');
+  const before = await stored();
+  await page.tap('[data-act="backup-sheet"]');
+  await pickFile('b.json', file.text);
+  await page.tapText('#sheet button', 'Cancel');
+  assert.equal(await stored(), before);
+  assert.deepEqual(await shelf(), ['Bike', 'Phone']);
+});
+
+test('a file that is not a backup shows an error and changes nothing', async () => {
+  await addJar('Bike', '40000');
+  const before = await stored();
+  await page.tap('[data-act="backup-sheet"]');
+  await pickFile('x.json', 'hello');
+  assert.match(await sheetText(), /not a savings backup/i);
+  assert.equal(await stored(), before);
+});
+
+test('the reminder shows after 30 days, opens backup, and goes away after backing up', async () => {
+  await addJar('Bike', '40000');
+  assert.equal(await page.text('.nudge'), null);
+  await page.run(d => {
+    const l = JSON.parse(localStorage.getItem('savings.v1'));
+    l.buckets[0].createdAt = Date.now() - 31 * d;
+    localStorage.setItem('savings.v1', JSON.stringify(l));
+  }, DAY);
+  await page.reload();
+  assert.match(await page.text('.nudge'), /over 30 days/);
+  await captureDownload();
+  await page.tap('.nudge');
+  await page.tapText('#sheet button', 'Backup');
+  assert.equal(await page.text('.nudge'), null);
+});

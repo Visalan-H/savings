@@ -86,6 +86,9 @@ dialog::backdrop { background: rgb(20 22 36 / .5) }
 .acts { display: flex; gap: 8px; flex-wrap: wrap }
 .acts .primary { flex: 1; min-height: 52px; border-radius: 14px }
 .ghost { min-height: 52px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--rule) }
+.nudge { width: 100%; min-height: 48px; padding: 8px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--good); color: var(--ink); font-weight: 600; text-align: left }
+.foot { justify-self: center }
+.sheet p { margin: 0 }
 .danger { min-height: 52px; padding: 0 18px; color: var(--danger); font-weight: 600 }
 
 @media (hover: hover) {

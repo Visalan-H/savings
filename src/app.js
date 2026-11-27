@@ -1,8 +1,8 @@
 import {
   activeBuckets, addBucket, addEntry, isReached, markBought, parseAmount, pickedBucket,
-  quickAmounts, recentReasons, removeEntry, savedIn, updateEntry,
+  quickAmounts, recentReasons, removeEntry, savedIn, updateEntry, backupDue, markBackedUp,
 } from './core.js';
-import { load, save } from './store.js';
+import { load, save, toBackup, readBackup } from './store.js';
 
 const JAR_COLOURS = [
   { fill: '#ef233c', text: '#ffffff' },
@@ -62,6 +62,8 @@ function jarHTML(b, on) {
     <span class="jar-name">${esc(b.name)}</span><span class="jar-of num">of ${short(b.target)}</span></button>`;
 }
 
+const backupFoot = '<button class="ghost foot" data-act="backup-sheet">Backup and restore</button>';
+
 function render() {
   const jars = activeBuckets(ledger);
   const b = picked();
@@ -69,7 +71,7 @@ function render() {
   if (!jars.length) {
     app.innerHTML = `<header class="head"><h1>Savings jars</h1></header>
       <section class="first"><h2>Start with one jar</h2><p>Name something you want to buy and set its price. Every small saving drops into it.</p>
-      <button class="primary" data-act="new">Add your first jar</button></section>`;
+      <button class="primary" data-act="new">Add your first jar</button></section>${backupFoot}`;
     return;
   }
   const total = jars.reduce((t, x) => t + savedIn(ledger, x.id), 0);
@@ -79,6 +81,7 @@ function render() {
   app.innerHTML = `
     <header class="head"><div><p>In your jars</p><p class="total num">${fmt(total)}</p></div><p>${jars.length} ${jars.length === 1 ? 'jar' : 'jars'}</p></header>
     <h1 class="sr">Savings jars</h1>
+    ${backupDue(ledger, Date.now()) ? '<button class="nudge" data-act="backup-sheet">It has been over 30 days. Back up your savings.</button>' : ''}
     <div class="shelf" role="group" aria-label="Choose a jar">
       ${jars.map(x => jarHTML(x, x === b)).join('')}
       <button class="jar add" data-act="new"><span class="glass" aria-hidden="true">+</span><span class="jar-name">New jar</span></button>
@@ -97,7 +100,7 @@ function render() {
       ${recent.length ? `<ul class="log">${recent.map(e => `<li><button data-act="edit" data-id="${e.id}">
         <span>${esc(e.note || 'No reason given')}<small>${esc(bucket(e.bucketId).name)}, ${when(e.date)}</small></span><span class="amt num">+${fmt(e.amount)}</span></button></li>`).join('')}</ul>`
         : '<p class="empty">Your savings show here. Pick a coin and drop it in.</p>'}
-    </section>`;
+    </section>${backupFoot}`;
   updateDrop();
 }
 
@@ -160,6 +163,57 @@ function newJarSheet() {
   };
 }
 
+const dayStamp = t => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function backupSheet(problem = false) {
+  const form = openSheet(`<h2>Backup and restore</h2>
+    <p>Backup saves a file with all your jars and savings. Restore replaces everything on this phone with a backup file.</p>
+    <p class="err" ${problem ? '' : 'hidden'}>That file is not a savings backup. Your data is unchanged.</p>
+    <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    <div class="acts"><button type="button" class="ghost" data-close>Close</button><button type="button" class="ghost" id="b-restore">Restore</button><button type="button" class="primary" id="b-save">Backup</button></div>`);
+  form.querySelector('#b-save').onclick = () => {
+    const now = Date.now();
+    const next = markBackedUp(ledger, now);
+    if (!commit(next)) return;
+    download(`savings-backup-${dayStamp(now)}.json`, toBackup(next));
+    sheet.close();
+    render();
+    toast('Backup saved');
+  };
+  const input = form.querySelector('#restore-file');
+  form.querySelector('#b-restore').onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const found = readBackup(await file.text());
+    if (found.problem) return backupSheet(true);
+    confirmRestoreSheet(found);
+  };
+}
+
+function confirmRestoreSheet({ ledger: incoming, buckets, entries }) {
+  const form = openSheet(`<h2>Restore backup</h2>
+    <p>This file has ${buckets} ${buckets === 1 ? 'jar' : 'jars'} and ${entries} ${entries === 1 ? 'saving' : 'savings'}. Replace everything on this phone?</p>
+    <div class="acts"><button type="button" class="ghost" data-close>Cancel</button><button type="button" class="danger" id="b-replace">Replace</button></div>`);
+  form.querySelector('#b-replace').onclick = () => {
+    if (!commit(incoming)) return;
+    pickedId = pickedBucket(ledger)?.id ?? null;
+    sheet.close();
+    render();
+    toast('Backup restored');
+  };
+}
+
 function editSheet(entryId) {
   const e = ledger.entries.find(x => x.id === entryId);
   const choices = ledger.buckets.filter(x => x.status === 'active' || x.id === e.bucketId);
@@ -202,6 +256,7 @@ document.addEventListener('click', ev => {
     case 'other': typing = true; amount = ''; render(); return document.getElementById('amount')?.focus();
     case 'drop': return drop();
     case 'new': return newJarSheet();
+    case 'backup-sheet': return backupSheet();
     case 'edit': return editSheet(btn.dataset.id);
     case 'bought': {
       const b = picked(), before = ledger;
