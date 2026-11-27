@@ -124,9 +124,10 @@ export async function launch() {
     page,
     async close() {
       ws.close();
+      const exited = new Promise(resolve => proc.once('exit', resolve));
       proc.kill();
-      await sleep(300);
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await Promise.race([exited, sleep(5000)]);
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {}
     },
   };
 }

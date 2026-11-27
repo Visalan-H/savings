@@ -51,3 +51,29 @@ test('JSON in the wrong shape is not a backup', () => {
   assert.deepEqual(readBackup('{"buckets":"nope"}'), { problem: 'not-backup' });
   assert.deepEqual(readBackup('null'), { problem: 'not-backup' });
 });
+
+const rejected = fn => {
+  const l = JSON.parse(toBackup(sample()));
+  fn(l);
+  assert.deepEqual(readBackup(JSON.stringify(l)), { problem: 'not-backup' });
+};
+
+test('a backup whose saving points to a missing jar is rejected', () => {
+  rejected(l => { l.entries[0].bucketId = 'gone'; });
+});
+
+test('a backup with a bad amount is rejected', () => {
+  for (const amount of [0, -5, 1.5, '200', null]) rejected(l => { l.entries[0].amount = amount; });
+});
+
+test('a backup with a bad target is rejected', () => {
+  for (const target of [0, -1, 2.5, '100', null]) rejected(l => { l.buckets[0].target = target; });
+});
+
+test('a backup with a bad status, name, id, date or entry is rejected', () => {
+  rejected(l => { l.buckets[0].status = 'gone'; });
+  rejected(l => { delete l.buckets[1].name; });
+  rejected(l => { delete l.buckets[1].id; });
+  rejected(l => { l.entries[0].date = 'x'; });
+  rejected(l => { l.entries[0] = null; });
+});

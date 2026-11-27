@@ -98,8 +98,10 @@ test('a full jar can be marked bought, and undo puts it back', async () => {
   await addJar('Bike', '40000');
   await page.tapText('.jar-name', 'Goa trip');
   await dropCoin(500);
-  assert.equal(await toast(), 'Goa trip is full. Time to buy it.');
-  await page.tapText('button', 'Mark as bought');
+  assert.equal(await toast(), 'Goa trip: goal reached');
+  assert.equal(await page.text('.status strong'), 'Goa trip');
+  assert.equal(await page.text('.status .bought'), 'Bought');
+  await page.tap('.status .bought');
   assert.deepEqual(await shelf(), ['Bike']);
   assert.equal(await pickedJar(), 'Bike');
   await page.tap('#undo');
@@ -223,6 +225,30 @@ test('backup saves a dated file with everything and records the date', async () 
   assert.equal(data.buckets.length, 1);
   assert.equal(data.entries.length, 1);
   assert.equal(typeof JSON.parse(await stored()).settings.lastBackupAt, 'number');
+  assert.equal(await toast(), 'Backup file downloaded');
+});
+
+test('a backup whose saving points to a missing jar is refused and changes nothing', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(200, 'Tea');
+  const bad = JSON.parse(await stored());
+  bad.entries[0].bucketId = 'gone';
+  const before = await stored();
+  await page.tap('[data-act="backup-sheet"]');
+  await pickFile('bad.json', JSON.stringify(bad));
+  assert.match(await sheetText(), /not a savings backup/i);
+  assert.equal(await stored(), before);
+});
+
+test('a save made in another copy shows up here', async () => {
+  await addJar('Bike', '40000');
+  await page.run(() => {
+    const l = JSON.parse(localStorage.getItem('savings.v1'));
+    l.buckets.push({ id: 'other', name: 'Phone', target: 25000, status: 'active', createdAt: 1, boughtAt: null });
+    localStorage.setItem('savings.v1', JSON.stringify(l));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'savings.v1' }));
+  });
+  assert.deepEqual(await shelf(), ['Bike', 'Phone']);
 });
 
 test('restore after cleared storage brings the jar and saving back', async () => {
@@ -274,4 +300,112 @@ test('the reminder shows after 30 days, opens backup, and goes away after backin
   await page.tap('.nudge');
   await page.tapText('#sheet button', 'Backup');
   assert.equal(await page.text('.nudge'), null);
+});
+
+async function buyGoaTrip() {
+  await addJar('Goa trip', '300');
+  await dropCoin(200, 'Tea at home');
+  await dropCoin(100, 'Skipped lunch');
+  await page.tap('.status .bought');
+}
+
+test('a bought jar sits in the archive with its target, total and date', async () => {
+  await buyGoaTrip();
+  const [row] = await page.texts('.archive li');
+  assert.match(row, /^Goa trip Saved ₹300 of ₹300, bought \d{1,2} \w{3} \d{4}$/);
+});
+
+test('I can open a bought jar, edit one of its savings and see it change', async () => {
+  await buyGoaTrip();
+  await page.tap('[data-act="archive"]');
+  assert.match(await page.text('#sheet h2'), /Goa trip/);
+  assert.equal((await page.texts('#sheet .log li')).length, 2);
+  await page.tapText('#sheet .log button', 'Tea at home');
+  await page.type('#e-amt', '250');
+  await page.tapText('#sheet button', 'Save changes');
+  assert.match((await page.texts('.archive li'))[0], /Saved ₹350 of ₹300/);
+});
+
+test('with every jar bought I see the archive, savings and an add-jar button', async () => {
+  await buyGoaTrip();
+  assert.equal(await page.text('.first'), null);
+  assert.equal((await page.texts('[aria-label="Recent savings"] li')).length, 2);
+  await page.tap('[data-act="new"]');
+  assert.equal(await page.run(() => document.getElementById('sheet').open), true);
+  await page.reload();
+  assert.equal(await page.text('.first'), null);
+  assert.equal((await page.texts('.archive li')).length, 1);
+});
+
+test('Show all lists every saving newest first and opens each to edit', async () => {
+  await addJar('Bike', '40000');
+  for (let i = 1; i <= 10; i++) await dropCoin(i % 2 ? 50 : 100, `Drop ${i}`);
+  assert.equal((await page.texts('.log li')).length, 8);
+  await page.tapText('button', 'Show all');
+  const rows = await page.texts('#sheet .log li');
+  assert.equal(rows.length, 10);
+  assert.match(rows[0], /^Drop 10 /);
+  assert.match(rows[9], /^Drop 1 /);
+  await page.tapText('#sheet .log button', 'Drop 1Bike');
+  assert.equal(await page.run(() => document.getElementById('e-amt').value), '50');
+});
+
+const manyJars = async () => { for (const n of ['A', 'B', 'C', 'D', 'E', 'F']) await addJar(n, '1000'); };
+const lum = hex => hex.match(/\w\w/g).map(h => parseInt(h, 16) / 255)
+  .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+test('picking a jar keeps the shelf scroll and focus on that jar', async () => {
+  await manyJars();
+  const r = await page.run(() => {
+    document.querySelector('.shelf').scrollLeft = 200;
+    const jar = document.querySelectorAll('.jar:not(.add)')[4];
+    jar.focus();
+    jar.click();
+    return { left: document.querySelector('.shelf').scrollLeft, id: document.activeElement.dataset.id, want: jar.dataset.id };
+  });
+  assert.equal(r.left, 200);
+  assert.equal(r.id, r.want);
+});
+
+test('picking a coin keeps focus on that coin', async () => {
+  await addJar('Bike', '40000');
+  const r = await page.run(() => {
+    const coin = document.querySelectorAll('.coin[data-amount]')[1];
+    coin.focus();
+    coin.click();
+    return [document.activeElement.dataset.act, document.activeElement.dataset.amount, coin.dataset.amount];
+  });
+  assert.deepEqual(r, ['coin', r[2], r[2]]);
+});
+
+test('undo stays while it has focus and hides 5 seconds after leaving', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(100);
+  await page.run(() => document.getElementById('undo').dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+  await wait(5400);
+  assert.equal(await toast(), 'Dropped ₹100 into Bike');
+  await page.run(() => document.getElementById('undo').dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+  await wait(4000);
+  assert.equal(await toast(), 'Dropped ₹100 into Bike');
+  await wait(1400);
+  assert.equal(await toast(), null);
+});
+
+test('undo stays while the pointer is on it', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(100);
+  await page.run(() => document.getElementById('toast').dispatchEvent(new Event('pointerenter')));
+  await wait(5400);
+  assert.equal(await toast(), 'Dropped ₹100 into Bike');
+});
+
+test('jar amount text has 4.5:1 contrast on every jar colour', async () => {
+  await manyJars();
+  const pairs = await page.run(() => [...document.querySelectorAll('.jar:not(.add)')].slice(0, 4)
+    .map(j => [j.style.getPropertyValue('--jc'), j.style.getPropertyValue('--jt')]));
+  assert.equal(pairs.length, 4);
+  for (const [fill, text] of pairs) assert.ok(ratio(fill, text) >= 4.5, `${text} on ${fill} is ${ratio(fill, text).toFixed(2)}`);
 });
