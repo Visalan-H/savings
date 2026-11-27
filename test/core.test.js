@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons, backupDue, markBackedUp } from '../src/core.js';
+import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons, backupDue, markBackedUp, boughtBuckets, entriesNewestFirst } from '../src/core.js';
 
 test('saving into a jar adds to its total', () => {
   let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
@@ -130,4 +130,23 @@ test('backing up records the date and clears the reminder', () => {
   const l = markBackedUp(withJar(0), 40 * DAY);
   assert.equal(l.settings.lastBackupAt, 40 * DAY);
   assert.equal(backupDue(l, 40 * DAY), false);
+});
+
+test('the archive lists bought jars, newest bought first', () => {
+  let l = addBucket(emptyLedger(), { name: 'Goa trip', target: 500 }, { id: 'b1', now: 1 });
+  l = addBucket(l, { name: 'Phone', target: 900 }, { id: 'b2', now: 2 });
+  l = addBucket(l, { name: 'Bike', target: 40000 }, { id: 'b3', now: 3 });
+  l = markBought(l, 'b1', 10);
+  l = markBought(l, 'b2', 20);
+  assert.deepEqual(boughtBuckets(l).map(b => b.id), ['b2', 'b1']);
+});
+
+test('savings list newest first, for all jars or for one', () => {
+  let l = addBucket(emptyLedger(), { name: 'Goa trip', target: 500 }, { id: 'b1', now: 1 });
+  l = addBucket(l, { name: 'Bike', target: 40000 }, { id: 'b2', now: 2 });
+  l = addEntry(l, { bucketId: 'b1', amount: 100, note: '' }, { id: 'e1', now: 3 });
+  l = addEntry(l, { bucketId: 'b2', amount: 100, note: '' }, { id: 'e2', now: 5 });
+  l = addEntry(l, { bucketId: 'b1', amount: 100, note: '' }, { id: 'e3', now: 4 });
+  assert.deepEqual(entriesNewestFirst(l).map(e => e.id), ['e2', 'e3', 'e1']);
+  assert.deepEqual(entriesNewestFirst(l, 'b1').map(e => e.id), ['e3', 'e1']);
 });

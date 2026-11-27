@@ -1,11 +1,11 @@
 import {
   activeBuckets, addBucket, addEntry, isReached, markBought, parseAmount, pickedBucket,
-  quickAmounts, recentReasons, removeEntry, savedIn, updateEntry, backupDue, markBackedUp,
+  quickAmounts, recentReasons, boughtBuckets, entriesNewestFirst, removeEntry, savedIn, updateEntry, backupDue, markBackedUp,
 } from './core.js';
-import { load, save, toBackup, readBackup } from './store.js';
+import { load, save, toBackup, readBackup, KEY } from './store.js';
 
 const JAR_COLOURS = [
-  { fill: '#ef233c', text: '#ffffff' },
+  { fill: '#ef233c', text: '#000000' },
   { fill: '#2b2d42', text: '#ffffff' },
   { fill: '#8d99ae', text: '#141414' },
   { fill: '#d90429', text: '#ffffff' },
@@ -14,6 +14,7 @@ const UNDO_MS = 5000;
 
 const inr = new Intl.NumberFormat('en-IN');
 const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const fmt = n => '₹' + inr.format(n);
 const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
 const short = n => '₹' + compact.format(n);
@@ -64,20 +65,49 @@ function jarHTML(b, on) {
 
 const backupFoot = '<button class="ghost foot" data-act="backup-sheet">Backup and restore</button>';
 
+const logItems = list => `<ul class="log">${list.map(e => `<li><button data-act="edit" data-id="${e.id}">
+  <span>${esc(e.note || 'No reason given')}<small>${esc(bucket(e.bucketId).name)}, ${when(e.date)}</small></span><span class="amt num">+${fmt(e.amount)}</span></button></li>`).join('')}</ul>`;
+
+function savingsHTML() {
+  const all = entriesNewestFirst(ledger);
+  return `<section aria-label="Recent savings"><h2>Last drops</h2>
+    ${all.length ? logItems(all.slice(0, 8)) : '<p class="empty">Your savings show here. Pick a coin and drop it in.</p>'}
+    ${all.length > 8 ? '<button class="ghost more" data-act="all">Show all</button>' : ''}</section>`;
+}
+
+function archiveHTML() {
+  const bought = boughtBuckets(ledger);
+  return bought.length ? `<section class="archive" aria-label="Archive"><h2>Archive</h2><ul class="log">${bought.map(b => `<li><button data-act="archive" data-id="${b.id}">
+    <span>${esc(b.name)}<small>Saved ${fmt(savedIn(ledger, b.id))} of ${fmt(b.target)}, bought ${dateFmt.format(b.boughtAt)}</small></span></button></li>`).join('')}</ul></section>` : '';
+}
+
 function render() {
+  const left = app.querySelector('.shelf')?.scrollLeft;
+  const a = document.activeElement;
+  const held = app.contains(a) && a.dataset.act ? { act: a.dataset.act, id: a.dataset.id, amount: a.dataset.amount } : null;
+  draw();
+  const shelf = app.querySelector('.shelf');
+  if (shelf && left) shelf.scrollLeft = left;
+  const same = held && [...app.querySelectorAll('[data-act]')].find(e => e.dataset.act === held.act && e.dataset.id === held.id && e.dataset.amount === held.amount);
+  same?.focus({ preventScroll: true });
+}
+
+function draw() {
   const jars = activeBuckets(ledger);
   const b = picked();
   pickedId = b?.id ?? null;
   if (!jars.length) {
-    app.innerHTML = `<header class="head"><h1>Savings jars</h1></header>
-      <section class="first"><h2>Start with one jar</h2><p>Name something you want to buy and set its price. Every small saving drops into it.</p>
-      <button class="primary" data-act="new">Add your first jar</button></section>${backupFoot}`;
+    app.innerHTML = ledger.buckets.length
+      ? `<header class="head"><h1>Savings jars</h1></header>
+        <button class="primary" data-act="new">Add a new jar</button>${archiveHTML()}${savingsHTML()}${backupFoot}`
+      : `<header class="head"><h1>Savings jars</h1></header>
+        <section class="first"><h2>Start with one jar</h2><p>Name something you want to buy and set its price. Every small saving drops into it.</p>
+        <button class="primary" data-act="new">Add your first jar</button></section>${backupFoot}`;
     return;
   }
   const total = jars.reduce((t, x) => t + savedIn(ledger, x.id), 0);
   const coins = quickAmounts(ledger);
   const showField = typing || (amount !== '' && !coins.includes(Number(amount)));
-  const recent = [...ledger.entries].sort((x, y) => y.date - x.date).slice(0, 8);
   app.innerHTML = `
     <header class="head"><div><p>In your jars</p><p class="total num">${fmt(total)}</p></div><p>${jars.length} ${jars.length === 1 ? 'jar' : 'jars'}</p></header>
     <h1 class="sr">Savings jars</h1>
@@ -87,7 +117,7 @@ function render() {
       <button class="jar add" data-act="new"><span class="glass" aria-hidden="true">+</span><span class="jar-name">New jar</span></button>
     </div>
     <p class="status">${isReached(ledger, b.id)
-      ? `<span><strong>${esc(b.name)}</strong> is full.</span><button class="bought" data-act="bought">Mark as bought</button>`
+      ? `<span><strong>${esc(b.name)}</strong>: Goal reached.</span><button class="bought" data-act="bought">Bought</button>`
       : `<span><strong class="num">${fmt(b.target - savedIn(ledger, b.id))}</strong> more fills ${esc(b.name)}</span>`}</p>
     <div class="coins" role="group" aria-label="Pick an amount">
       ${coins.map(a => `<button class="coin num" data-act="coin" data-amount="${a}" ${pressed(!typing && String(a) === amount)}>${short(a)}</button>`).join('')}
@@ -96,11 +126,7 @@ function render() {
     <label><span class="sr">Reason, optional</span><input id="note" name="note" class="field" autocomplete="off" list="reasons" placeholder="Reason (optional), e.g. cooked at home…" value="${esc(note)}"></label>
     <datalist id="reasons">${recentReasons(ledger, 6).map(r => `<option value="${esc(r)}">`).join('')}</datalist>
     <button class="drop" id="drop" data-act="drop"></button>
-    <section aria-label="Recent savings"><h2>Last drops</h2>
-      ${recent.length ? `<ul class="log">${recent.map(e => `<li><button data-act="edit" data-id="${e.id}">
-        <span>${esc(e.note || 'No reason given')}<small>${esc(bucket(e.bucketId).name)}, ${when(e.date)}</small></span><span class="amt num">+${fmt(e.amount)}</span></button></li>`).join('')}</ul>`
-        : '<p class="empty">Your savings show here. Pick a coin and drop it in.</p>'}
-    </section>${backupFoot}`;
+    ${savingsHTML()}${archiveHTML()}${backupFoot}`;
   updateDrop();
 }
 
@@ -117,9 +143,11 @@ function toast(message, undo) {
   toastEl.innerHTML = `<span>${esc(message)}</span>${undo ? '<button type="button" id="undo">Undo</button>' : ''}`;
   toastEl.hidden = false;
   if (undo) document.getElementById('undo').onclick = () => { toastEl.hidden = true; if (commit(undo)) render(); };
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.hidden = true; }, UNDO_MS);
+  armToast();
 }
+const armToast = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, UNDO_MS); };
+for (const ev of ['focusin', 'pointerenter']) toastEl.addEventListener(ev, () => clearTimeout(toastTimer));
+for (const ev of ['focusout', 'pointerleave']) toastEl.addEventListener(ev, () => { if (!toastEl.hidden) armToast(); });
 
 function drop() {
   const b = picked(), n = parseAmount(amount);
@@ -128,7 +156,7 @@ function drop() {
   if (!commit(addEntry(ledger, { bucketId: b.id, amount: n, note }, fresh()))) return;
   amount = ''; note = ''; typing = false;
   render();
-  toast(!wasFull && isReached(ledger, b.id) ? `${b.name} is full. Time to buy it.` : `Dropped ${fmt(n)} into ${b.name}`, before);
+  toast(!wasFull && isReached(ledger, b.id) ? `${b.name}: goal reached` : `Dropped ${fmt(n)} into ${b.name}`, before);
 }
 
 function openSheet(html) {
@@ -184,11 +212,11 @@ function backupSheet(problem = false) {
   form.querySelector('#b-save').onclick = () => {
     const now = Date.now();
     const next = markBackedUp(ledger, now);
-    if (!commit(next)) return;
     download(`savings-backup-${dayStamp(now)}.json`, toBackup(next));
+    if (!commit(next)) return;
     sheet.close();
     render();
-    toast('Backup saved');
+    toast('Backup file downloaded');
   };
   const input = form.querySelector('#restore-file');
   form.querySelector('#b-restore').onclick = () => input.click();
@@ -213,6 +241,18 @@ function confirmRestoreSheet({ ledger: incoming, buckets, entries }) {
     render();
     toast('Backup restored', before);
   };
+}
+
+function listSheet(title, list) {
+  openSheet(`<h2>${title}</h2>${list.length ? logItems(list) : '<p class="empty">No savings yet.</p>'}
+    <div class="acts"><button type="button" class="ghost" data-close>Close</button></div>`);
+}
+
+const allSheet = () => listSheet('All savings', entriesNewestFirst(ledger));
+
+function archiveSheet(id) {
+  const b = bucket(id);
+  listSheet(`${esc(b.name)}, ${fmt(savedIn(ledger, id))} of ${fmt(b.target)}`, entriesNewestFirst(ledger, id));
 }
 
 function editSheet(entryId) {
@@ -259,10 +299,12 @@ document.addEventListener('click', ev => {
     case 'new': return newJarSheet();
     case 'backup-sheet': return backupSheet();
     case 'edit': return editSheet(btn.dataset.id);
+    case 'all': return allSheet();
+    case 'archive': return archiveSheet(btn.dataset.id);
     case 'bought': {
       const b = picked(), before = ledger;
       if (!commit(markBought(ledger, b.id, Date.now()))) return;
-      toast(`${b.name} marked as bought`, before);
+      toast(`${b.name} bought`, before);
       break;
     }
     default: return;
@@ -281,6 +323,12 @@ app.addEventListener('input', ev => {
 
 app.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && (ev.target.id === 'amount' || ev.target.id === 'note')) { ev.preventDefault(); drop(); }
+});
+
+window.addEventListener('storage', ev => {
+  if (ev.key !== KEY) return;
+  ledger = load(localStorage).ledger;
+  render();
 });
 
 render();
