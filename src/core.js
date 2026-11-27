@@ -86,4 +86,14 @@ export function quickAmounts(l) {
   return coins.sort((a, b) => a - b);
 }
 
-export const recentReasons = (l, n) => mostUsed(byDate(l).map(e => e.note).filter(Boolean), n);
+const BACKUP_DAYS = 30;
+
+export function backupDue(l, now) {
+  if (!l.buckets.length) return false;
+  const since = l.settings.lastBackupAt ?? Math.min(...l.buckets.map(b => b.createdAt));
+  return now - since > BACKUP_DAYS * 864e5;
+}
+
+export const markBackedUp = (l, now) => ({ ...l, settings: { ...l.settings, lastBackupAt: now } });
+
+export const recentReasons =(l, n) => mostUsed(byDate(l).map(e => e.note).filter(Boolean), n);

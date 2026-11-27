@@ -18,6 +18,14 @@ export function load(storage) {
   return { ledger: emptyLedger(), problem: 'corrupt' };
 }
 
+export const toBackup = ledger => JSON.stringify(ledger);
+
+export function readBackup(text) {
+  const ledger = parseOrNull(text);
+  if (!looksLikeLedger(ledger)) return { problem: 'not-backup' };
+  return { ledger, buckets: ledger.buckets.length, entries: ledger.entries.length };
+}
+
 export function save(storage, ledger) {
   storage.setItem(KEY, JSON.stringify(ledger));
 }

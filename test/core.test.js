@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons } from '../src/core.js';
+import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons, backupDue, markBackedUp } from '../src/core.js';
 
 test('saving into a jar adds to its total', () => {
   let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
@@ -105,4 +105,29 @@ test('changes never alter the old ledger, so undo can restore it', () => {
   removeEntry(after, 'e1');
   markBought(after, 'b1', 3);
   assert.equal(JSON.stringify(before), snapshot);
+});
+
+const DAY = 864e5;
+const withJar = now => addBucket(emptyLedger(), { name: 'Bike', target: 100 }, { id: 'b1', now });
+
+test('no reminder with no jars', () => {
+  assert.equal(backupDue(emptyLedger(), 100 * DAY), false);
+});
+
+test('with no backup yet, the 30 days count from the first jar', () => {
+  const l = withJar(0);
+  assert.equal(backupDue(l, 29 * DAY), false);
+  assert.equal(backupDue(l, 31 * DAY), true);
+});
+
+test('with a backup, the 30 days count from the last backup', () => {
+  const l = markBackedUp(withJar(0), 50 * DAY);
+  assert.equal(backupDue(l, 79 * DAY), false);
+  assert.equal(backupDue(l, 81 * DAY), true);
+});
+
+test('backing up records the date and clears the reminder', () => {
+  const l = markBackedUp(withJar(0), 40 * DAY);
+  assert.equal(l.settings.lastBackupAt, 40 * DAY);
+  assert.equal(backupDue(l, 40 * DAY), false);
 });

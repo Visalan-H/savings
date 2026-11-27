@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { load, save, KEY } from '../src/store.js';
-import { emptyLedger, addBucket } from '../src/core.js';
+import { load, save, KEY, toBackup, readBackup } from '../src/store.js';
+import { emptyLedger, addBucket, addEntry } from '../src/core.js';
 
 const fakeStorage = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -30,4 +30,24 @@ test('damaged data is kept aside, never thrown away', () => {
 test('readable data in the wrong shape counts as damaged', () => {
   const s = fakeStorage({ [KEY]: JSON.stringify({ buckets: 'nope' }) });
   assert.equal(load(s).problem, 'corrupt');
+});
+
+const sample = () => {
+  let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
+  l = addBucket(l, { name: 'Phone', target: 20000 }, { id: 'b2', now: 2 });
+  return addEntry(l, { bucketId: 'b1', amount: 200, note: 'x' }, { id: 'e1', now: 3 });
+};
+
+test('a backup file reads back as the same ledger with counts', () => {
+  const l = sample();
+  assert.deepEqual(readBackup(toBackup(l)), { ledger: l, buckets: 2, entries: 1 });
+});
+
+test('a file that is not JSON is not a backup', () => {
+  assert.deepEqual(readBackup('hello'), { problem: 'not-backup' });
+});
+
+test('JSON in the wrong shape is not a backup', () => {
+  assert.deepEqual(readBackup('{"buckets":"nope"}'), { problem: 'not-backup' });
+  assert.deepEqual(readBackup('null'), { problem: 'not-backup' });
 });
