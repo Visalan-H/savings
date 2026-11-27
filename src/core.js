@@ -64,6 +64,11 @@ export function isReached(l, bucketId) {
 
 export const activeBuckets = l => l.buckets.filter(b => b.status === 'active');
 
+export const boughtBuckets = l => l.buckets.filter(b => b.status === 'bought').sort((a, b) => b.boughtAt - a.boughtAt);
+
+export const entriesNewestFirst = (l, bucketId) =>
+  l.entries.filter(e => bucketId === undefined || e.bucketId === bucketId).sort((a, b) => b.date - a.date);
+
 export function pickedBucket(l) {
   const active = activeBuckets(l);
   return active.find(b => b.id === l.settings.lastBucketId) ?? active[0] ?? null;
