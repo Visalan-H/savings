@@ -34,12 +34,23 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
+async function networkFirst(request) {
+  const cache = await caches.open(VERSION);
+  try {
+    const response = await fetch(request, { cache: 'no-cache' });
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  } catch {
+    return (await cache.match(request)) ?? (request.mode === 'navigate' ? cache.match('./') : Response.error());
+  }
+}
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
-    event.respondWith(cacheFirst(request, VERSION).catch(() => caches.match('./')));
+    event.respondWith(networkFirst(request));
   } else if (FONT_HOSTS.includes(url.hostname)) {
     event.respondWith(cacheFirst(request, FONTS));
   }
