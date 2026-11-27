@@ -18,7 +18,7 @@ const validBackup = v => {
   return v.entries.every(e => e && text(e.id) && ids.has(e.bucketId) && wholeAbove0(e.amount) && Number.isFinite(e.date));
 };
 
-const parseOrNull =raw => {
+const parseOrNull = raw => {
   try { return JSON.parse(raw); } catch { return null; }
 };
 
