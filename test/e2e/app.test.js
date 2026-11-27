@@ -223,6 +223,30 @@ test('backup saves a dated file with everything and records the date', async () 
   assert.equal(data.buckets.length, 1);
   assert.equal(data.entries.length, 1);
   assert.equal(typeof JSON.parse(await stored()).settings.lastBackupAt, 'number');
+  assert.equal(await toast(), 'Backup file downloaded');
+});
+
+test('a backup whose saving points to a missing jar is refused and changes nothing', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(200, 'Tea');
+  const bad = JSON.parse(await stored());
+  bad.entries[0].bucketId = 'gone';
+  const before = await stored();
+  await page.tap('[data-act="backup-sheet"]');
+  await pickFile('bad.json', JSON.stringify(bad));
+  assert.match(await sheetText(), /not a savings backup/i);
+  assert.equal(await stored(), before);
+});
+
+test('a save made in another copy shows up here', async () => {
+  await addJar('Bike', '40000');
+  await page.run(() => {
+    const l = JSON.parse(localStorage.getItem('savings.v1'));
+    l.buckets.push({ id: 'other', name: 'Phone', target: 25000, status: 'active', createdAt: 1, boughtAt: null });
+    localStorage.setItem('savings.v1', JSON.stringify(l));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'savings.v1' }));
+  });
+  assert.deepEqual(await shelf(), ['Bike', 'Phone']);
 });
 
 test('restore after cleared storage brings the jar and saving back', async () => {
