@@ -1,6 +1,6 @@
 import {
   activeBuckets, addBucket, addEntry, isReached, markBought, parseAmount, pickedBucket,
-  quickAmounts, recentReasons, boughtBuckets, entriesNewestFirst, removeEntry, savedIn, updateEntry, backupDue, markBackedUp,
+  quickAmounts, recentReasons, boughtBuckets, entriesNewestFirst, removeEntry, savedIn, updateEntry, backupDue, markBackedUp, updateBucket, deleteBucket,
 } from './core.js';
 import { load, save, toBackup, readBackup, KEY } from './store.js';
 
@@ -118,7 +118,7 @@ function draw() {
     </div>
     <p class="status">${isReached(ledger, b.id)
       ? `<span><strong>${esc(b.name)}</strong>: Goal reached.</span><button class="bought" data-act="bought">Bought</button>`
-      : `<span><strong class="num">${fmt(b.target - savedIn(ledger, b.id))}</strong> more fills ${esc(b.name)}</span>`}</p>
+      : `<span><strong class="num">${fmt(b.target - savedIn(ledger, b.id))}</strong> more fills ${esc(b.name)}</span>`}<button class="edit" data-act="jar">Edit jar</button></p>
     <div class="coins" role="group" aria-label="Pick an amount">
       ${coins.map(a => `<button class="coin num" data-act="coin" data-amount="${a}" ${pressed(!typing && String(a) === amount)}>${short(a)}</button>`).join('')}
       <button class="coin other" data-act="other" ${pressed(showField)}>Other</button></div>
@@ -188,6 +188,41 @@ function newJarSheet() {
     sheet.close();
     render();
     toast(`Added ${name}`);
+  };
+}
+
+function jarSheet(id) {
+  const b = bucket(id);
+  const count = ledger.entries.filter(e => e.bucketId === id).length;
+  const form = openSheet(`<h2>Edit jar</h2>
+    <label>Name<input id="j-name" name="name" autocomplete="off" maxlength="40" value="${esc(b.name)}"></label>
+    <label>Price in ₹<input id="j-target" name="target" class="num" inputmode="numeric" autocomplete="off" value="${b.target}"></label>
+    <p class="err" id="j-err" hidden>Give the jar a name and a price above zero.</p>
+    <button type="button" class="ghost" id="j-bought">Mark as bought</button>
+    <div class="acts"><button type="button" class="danger" id="j-del">Delete</button><button type="button" class="ghost" data-close>Cancel</button><button class="primary">Save changes</button></div>`);
+  const finish = (next, message) => {
+    const before = ledger;
+    if (!commit(next)) return;
+    sheet.close();
+    render();
+    toast(message, before);
+  };
+  form.querySelector('#j-bought').onclick = () => finish(markBought(ledger, id, Date.now()), `${b.name} bought`);
+  form.querySelector('#j-del').onclick = () =>
+    finish(deleteBucket(ledger, id), count ? `Deleted ${b.name} and its ${count} ${count === 1 ? 'saving' : 'savings'}` : `Deleted ${b.name}`);
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const name = form.querySelector('#j-name').value.trim();
+    const target = parseAmount(form.querySelector('#j-target').value);
+    if (!name || !target) {
+      form.querySelector('#j-err').hidden = false;
+      form.querySelector(name ? '#j-target' : '#j-name').focus();
+      return;
+    }
+    if (!commit(updateBucket(ledger, id, { name, target }))) return;
+    sheet.close();
+    render();
+    toast('Changes saved');
   };
 }
 
@@ -292,7 +327,11 @@ document.addEventListener('click', ev => {
   const btn = ev.target.closest('[data-act]');
   if (!btn) return;
   switch (btn.dataset.act) {
-    case 'pick': pickedId = btn.dataset.id; break;
+    case 'pick':
+      if (btn.dataset.id === pickedId) return jarSheet(pickedId);
+      pickedId = btn.dataset.id;
+      break;
+    case 'jar': return jarSheet(pickedId);
     case 'coin': amount = btn.dataset.amount; typing = false; break;
     case 'other': typing = true; amount = ''; render(); return document.getElementById('amount')?.focus();
     case 'drop': return drop();

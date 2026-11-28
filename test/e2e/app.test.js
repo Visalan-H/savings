@@ -61,7 +61,7 @@ test('I drop a saving, reload, and it is still there', async () => {
   assert.equal(await toast(), 'Dropped ₹200 into Bike');
   await page.reload();
   assert.deepEqual(await log(), ['Cooked at home Bike, Today +₹200']);
-  assert.equal(await page.text('.status'), '₹39,800 more fills Bike');
+  assert.equal(await page.text('.status span'), '₹39,800 more fills Bike');
 });
 
 test('undo takes a drop back out, also after a reload', async () => {
@@ -408,4 +408,59 @@ test('jar amount text has 4.5:1 contrast on every jar colour', async () => {
     .map(j => [j.style.getPropertyValue('--jc'), j.style.getPropertyValue('--jt')]));
   assert.equal(pairs.length, 4);
   for (const [fill, text] of pairs) assert.ok(ratio(fill, text) >= 4.5, `${text} on ${fill} is ${ratio(fill, text).toFixed(2)}`);
+});
+
+test('I can rename a jar and change its price, and its savings stay', async () => {
+  await addJar('Bike', '40000');
+  await dropCoin(200);
+  await page.tap('.status .edit');
+  assert.equal(await page.run(() => document.querySelector('#j-name').value), 'Bike');
+  await page.type('#j-name', 'Road bike');
+  await page.type('#j-target', '');
+  await page.tapText('#sheet button', 'Save changes');
+  assert.equal(await page.run(() => document.querySelector('#j-err').hidden), false);
+  await page.type('#j-target', '200');
+  await page.tapText('#sheet button', 'Save changes');
+  assert.equal(await toast(), 'Changes saved');
+  assert.deepEqual(await shelf(), ['Road bike']);
+  assert.equal(await page.text('.status .bought'), 'Bought');
+  await page.reload();
+  assert.equal(await page.text('.jar-of'), 'of ₹200');
+});
+
+test('tapping the picked jar opens its edit sheet', async () => {
+  await addJar('Bike', '40000');
+  await addJar('Phone', '25000');
+  await page.tapText('.jar-name', 'Bike');
+  assert.equal(await page.run(() => document.getElementById('sheet').open), false);
+  await page.tapText('.jar-name', 'Bike');
+  assert.equal(await page.run(() => document.querySelector('#j-name')?.value), 'Bike');
+});
+
+test('deleting a jar removes it and its savings for good, and undo brings both back', async () => {
+  await addJar('Bike', '40000');
+  await addJar('Phone', '25000');
+  await page.tapText('.jar-name', 'Bike');
+  await dropCoin(200, 'Tea at home');
+  await page.tap('.status .edit');
+  await page.tap('#j-del');
+  assert.equal(await toast(), 'Deleted Bike and its 1 saving');
+  assert.deepEqual(await shelf(), ['Phone']);
+  assert.equal(await page.text('.archive'), null);
+  assert.deepEqual(await log(), []);
+  await page.tap('#undo');
+  assert.deepEqual(await shelf(), ['Bike', 'Phone']);
+  assert.deepEqual(await log(), ['Tea at home Bike, Today +₹200']);
+});
+
+test('a jar can be marked bought before it is full', async () => {
+  await addJar('Bike', '40000');
+  await addJar('Phone', '25000');
+  await page.tapText('.jar-name', 'Bike');
+  await dropCoin(200);
+  await page.tap('.status .edit');
+  await page.tap('#j-bought');
+  assert.equal(await toast(), 'Bike bought');
+  assert.deepEqual(await shelf(), ['Phone']);
+  assert.match(await page.text('.archive li'), /^Bike Saved ₹200 of ₹40,000, bought/);
 });
