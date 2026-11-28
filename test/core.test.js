@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons, backupDue, markBackedUp, boughtBuckets, entriesNewestFirst } from '../src/core.js';
+import { emptyLedger, addBucket, addEntry, savedIn, pickedBucket, isReached, markBought, activeBuckets, quickAmounts, parseAmount, updateEntry, removeEntry, recentReasons, backupDue, markBackedUp, boughtBuckets, entriesNewestFirst, updateBucket, deleteBucket } from '../src/core.js';
 
 test('saving into a jar adds to its total', () => {
   let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
@@ -149,4 +149,38 @@ test('savings list newest first, for all jars or for one', () => {
   l = addEntry(l, { bucketId: 'b1', amount: 100, note: '' }, { id: 'e3', now: 4 });
   assert.deepEqual(entriesNewestFirst(l).map(e => e.id), ['e2', 'e3', 'e1']);
   assert.deepEqual(entriesNewestFirst(l, 'b1').map(e => e.id), ['e3', 'e1']);
+});
+
+test('a jar can be renamed and repriced, keeping its savings', () => {
+  let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
+  l = addEntry(l, { bucketId: 'b1', amount: 350, note: '' }, { id: 'e1', now: 2 });
+  l = updateBucket(l, 'b1', { name: '  Road bike ', target: 300 });
+  assert.equal(l.buckets[0].name, 'Road bike');
+  assert.equal(l.buckets[0].target, 300);
+  assert.equal(savedIn(l, 'b1'), 350);
+  assert.equal(isReached(l, 'b1'), true);
+  assert.throws(() => updateBucket(l, 'b1', { name: ' ', target: 300 }), RangeError);
+  assert.throws(() => updateBucket(l, 'b1', { name: 'Bike', target: 0 }), RangeError);
+});
+
+test('deleting a jar removes it and its savings, and leaves the rest', () => {
+  let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
+  l = addBucket(l, { name: 'Phone', target: 25000 }, { id: 'b2', now: 2 });
+  l = addEntry(l, { bucketId: 'b1', amount: 350, note: '' }, { id: 'e1', now: 3 });
+  l = addEntry(l, { bucketId: 'b2', amount: 100, note: '' }, { id: 'e2', now: 4 });
+  const before = l;
+  l = deleteBucket(l, 'b1');
+  assert.deepEqual(l.buckets.map(b => b.id), ['b2']);
+  assert.deepEqual(l.entries.map(e => e.id), ['e2']);
+  assert.equal(boughtBuckets(l).length, 0);
+  assert.equal(pickedBucket(l).id, 'b2');
+  assert.equal(before.buckets.length, 2);
+});
+
+test('a jar can be marked bought before its goal', () => {
+  let l = addBucket(emptyLedger(), { name: 'Bike', target: 40000 }, { id: 'b1', now: 1 });
+  l = addEntry(l, { bucketId: 'b1', amount: 350, note: '' }, { id: 'e1', now: 2 });
+  l = markBought(l, 'b1', 3);
+  assert.deepEqual(boughtBuckets(l).map(b => b.id), ['b1']);
+  assert.equal(savedIn(l, 'b1'), 350);
 });
