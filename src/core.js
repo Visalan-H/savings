@@ -26,9 +26,14 @@ function checkActiveBucket(l, id) {
 
 const bucketById = (l, id) => l.buckets.find(b => b.id === id);
 
-export function addBucket(l, { name, target }, { id, now }) {
+function cleanName(name) {
   const clean = String(name).trim();
   if (!clean) throw new RangeError('Bucket needs a name');
+  return clean;
+}
+
+export function addBucket(l, { name, target }, { id, now }) {
+  const clean = cleanName(name);
   checkAmount(target);
   const bucket = { id, name: clean, target, status: 'active', createdAt: now, boughtAt: null };
   return { ...l, buckets: [...l.buckets, bucket] };
@@ -48,6 +53,18 @@ export function updateEntry(l, id, { amount, bucketId, note }) {
 }
 
 export const removeEntry = (l, id) => ({ ...l, entries: l.entries.filter(e => e.id !== id) });
+
+export function updateBucket(l, id, { name, target }) {
+  const clean = cleanName(name);
+  checkAmount(target);
+  return { ...l, buckets: l.buckets.map(b => (b.id === id ? { ...b, name: clean, target } : b)) };
+}
+
+export const deleteBucket = (l, id) => ({
+  ...l,
+  buckets: l.buckets.filter(b => b.id !== id),
+  entries: l.entries.filter(e => e.bucketId !== id),
+});
 
 export const markBought = (l, bucketId, now) => ({
   ...l,

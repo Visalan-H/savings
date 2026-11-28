@@ -49,6 +49,7 @@ h2 { font-size: 1rem; font-weight: 600 }
 .status strong { color: var(--ink) }
 .status button, .primary { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 700 }
 .status .bought { background: var(--good); color: var(--good-ink) }
+.status .edit { margin-left: auto; padding: 0 14px; background: none; color: var(--ink); border: 1px solid var(--rule); font-weight: 600 }
 
 .coins { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; justify-items: center }
 .coin { width: min(60px, 100%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--coin-hi), var(--coin) 60%, var(--coin-lo));
