@@ -38,7 +38,7 @@ h2 { font-size: 1rem; font-weight: 600 }
 .jar-amt.low { bottom: calc(20% + 6px); color: var(--ink) }
 .full .glass::after { content: "Full"; position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px;
   background: var(--bg); color: var(--ink); font-size: .7rem; font-weight: 700 }
-.jar-name { font-weight: 600; font-size: .9rem; max-width: 92px; text-align: center; overflow-wrap: break-word }
+.jar-name { font-weight: 600; font-size: .9rem; width: 104px; margin-inline: -4px; text-align: center; overflow-wrap: break-word }
 .jar-of { color: var(--soft); font-size: .8rem }
 .jar[aria-pressed="true"] .glass { border-color: var(--ink); box-shadow: 0 0 0 4px var(--ring) }
 .jar.add .glass { display: grid; place-items: center; border-style: dashed; font-size: 2rem; color: var(--soft) }
